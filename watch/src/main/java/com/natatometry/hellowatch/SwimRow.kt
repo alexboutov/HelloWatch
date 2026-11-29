@@ -10,7 +10,7 @@ import kotlin.math.sqrt
  *
  * Columns, in the order of SwimCsv.COLUMNS:
  *   t,VIB,|A|,ax,ay,az,gx,gy,gz,mx,my,mz,Prv,epochMs,dtRrv,tArr,
- *   Pgm,dtRgm,qx,qy,qz,qw,gvx,gvy,gvz,st,press,rax,ray,raz
+ *   Pgm,dtRgm,qx,qy,qz,qw,gvx,gvy,gvz,st,press,rax,ray,raz,Pba,Vba
  * The first 16 are formatted exactly as before M4. The fields of a sensor that has not
  * delivered a sample yet in this session are empty (gx..gz and mx..mz read 0.00, as before).
  */
@@ -91,10 +91,13 @@ class SwimRow {
      * pRv / pGm = P by ROTATION_VECTOR / by GRAVITY+MAG; null leaves that P and its dtR empty.
      * dtR (ms) = sample time minus the time of the orientation input used for that P
      * (for GRAVITY+MAG: the older of the gravity and magnetic samples).
+     * pBa / vBa = forward acceleration and velocity along the body's own axis, without the
+     * magnetometer (BodyAxisForward); a null pBa leaves both empty.
      */
     fun format(
         elapsedSec: Double, vibrating: Boolean, accMag: Float, ax: Float, ay: Float, az: Float,
-        pRv: Float?, pGm: Float?, epochMs: Long, sampleNs: Long, arrivalSec: Double, state: String
+        pRv: Float?, pGm: Float?, epochMs: Long, sampleNs: Long, arrivalSec: Double, state: String,
+        pBa: Float?, vBa: Double
     ): String {
         val pRvText = if (pRv != null) String.format(Locale.US, "%.2f", pRv) else ""
         val dtRvText =
@@ -114,9 +117,9 @@ class SwimRow {
             arrivalSec
         )
 
-        // The 14 columns added in M4 are written without String.format: at 100 rows a second
-        // on the watch its cost counts.
-        val row = StringBuilder(head.length + 110).append(head).append(',')
+        // The columns after tArr (14 added in M4, then Pba and Vba) are written without
+        // String.format: at 100 rows a second on the watch its cost counts.
+        val row = StringBuilder(head.length + 130).append(head).append(',')
         if (pGm != null) row.fixed(pGm.toDouble(), 2)
         row.append(',')
         if (pGm != null) row.fixed((sampleNs - min(gravityNs, magNs)) / 1_000_000.0, 1)
@@ -128,7 +131,10 @@ class SwimRow {
         row.append(state).append(',')
         if (hasPressure) row.fixed(pressure.toDouble(), 2)
         row.append(',')
-        row.triple(hasRawAcc, rawAcc, 2)
+        row.triple(hasRawAcc, rawAcc, 2).append(',')
+        if (pBa != null) row.fixed(pBa.toDouble(), 2)
+        row.append(',')
+        if (pBa != null) row.fixed(vBa, 3)
         return row.toString()
     }
 

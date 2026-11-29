@@ -21,10 +21,13 @@ object SwimCsv {
      * qx..qw  rotation vector as delivered; gvx..gvz gravity, m/s^2
      * st      state of the watch, see WatchStateLog
      * press   pressure, hPa; rax..raz accelerometer (gravity included), m/s^2
+     * Pba     forward acceleration along the body's own roll axis, found from gravity alone
+     *         (no magnetometer, no azimuth), m/s^2; empty until the axis has been found
+     * Vba     running sum of Pba x the watch's sampling period, m/s (see BodyAxisForward)
      */
     private const val COLUMNS =
         "t,VIB,|A|,ax,ay,az,gx,gy,gz,mx,my,mz,Prv,epochMs,dtRrv,tArr," +
-            "Pgm,dtRgm,qx,qy,qz,qw,gvx,gvy,gvz,st,press,rax,ray,raz"
+            "Pgm,dtRgm,qx,qy,qz,qw,gvx,gvy,gvz,st,press,rax,ray,raz,Pba,Vba"
 
     /** Method field of line 1: every watch computes P both ways (Prv and Pgm). */
     private const val METHOD_BOTH = "BOTH"

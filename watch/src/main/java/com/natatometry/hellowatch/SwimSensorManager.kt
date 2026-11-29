@@ -17,6 +17,7 @@ import kotlin.math.sqrt
  *
  * The same on every watch (since M4): every sensor is asked for 100 Hz, and P is computed
  * both ways for every row, from ROTATION_VECTOR (Prv) and from GRAVITY + MAGNETIC_FIELD (Pgm).
+ * Beside them, forward along the body's own axis without the magnetometer (Pba, Vba).
  * Events are delivered on a dedicated thread, not the main thread, with batching off.
  * Row times (t, epochMs) come from SensorEvent.timestamp via SensorClock.
  * tArr is the time the same event reached this class, on the processor's clock.
@@ -38,6 +39,13 @@ class SwimSensorManager(
          * asked for less than it can deliver, it stamps its readings wrongly.
          */
         private const val SAMPLING_PERIOD_US = 10_000
+
+        /**
+         * The watch's own sampling period in seconds per row: the dt of the velocity Vba.
+         * It belongs to the watch, not to the build: watch 3644 carries the watchH build
+         * (9.8956 ms), watch 7359 the watchW build (10.1526 ms).
+         */
+        private val OWN_PERIOD_SEC = if (BuildConfig.WATCH_ID == "H") 0.0098956 else 0.0101526
     }
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -57,6 +65,7 @@ class SwimSensorManager(
 
     private val rvProjector = AzimuthProjector(useRotationVector = true)
     private val gmProjector = AzimuthProjector(useRotationVector = false)
+    private val bodyAxis = BodyAxisForward(OWN_PERIOD_SEC)
     private val clock = SensorClock()
     private val stateLog = WatchStateLog(context)
     private val row = SwimRow()
@@ -71,6 +80,7 @@ class SwimSensorManager(
         vibration.reset()
         rvProjector.reset(azimuthDeg)
         gmProjector.reset(azimuthDeg)
+        bodyAxis.reset()
         row.reset()
         health.reset(maxSec)
         stateLog.start()
@@ -136,6 +146,7 @@ class SwimSensorManager(
             Sensor.TYPE_GRAVITY -> {
                 row.onGravity(values, ts)
                 gmProjector.onGravity(values)
+                bodyAxis.onGravity(values)
             }
             // A reading of all zeros is not a rotation (seen once, as the first reading of a session).
             Sensor.TYPE_ROTATION_VECTOR -> if (values.any { it != 0f }) {
@@ -161,12 +172,14 @@ class SwimSensorManager(
         val accMag = sqrt(ax * ax + ay * ay + az * az)
         val vibrating = vibration.onSample(accMag, ts)
         health.onRow(ts, elapsedSec, arrivalSec)
+        val pBa = bodyAxis.onRow(ax, ay, az)
 
         val text = row.format(
             elapsedSec, vibrating, accMag, ax, ay, az,
             rvProjector.project(ax, ay, az),
             gmProjector.project(ax, ay, az),
-            clock.epochMs2020(ts), ts, arrivalSec, stateLog.code
+            clock.epochMs2020(ts), ts, arrivalSec, stateLog.code,
+            pBa, bodyAxis.velocity
         )
         onSampleRecorded(text)
     }
